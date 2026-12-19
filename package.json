@@ -1,6 +1,6 @@
 {
   "name": "@noraina/xero-mcp-server",
-  "version": "0.0.16-noraina.5",
+  "version": "0.0.16-noraina.6",
   "description": "Xero MCP server (fork with refresh-token auth mode)",
   "license": "MIT",
   "main": "dist/index.js",
