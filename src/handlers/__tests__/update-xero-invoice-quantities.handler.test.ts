@@ -85,4 +85,25 @@ describe("updateXeroInvoiceQuantities", () => {
     expect(r.isError).toBe(true);
     expect(updateInvoice).not.toHaveBeenCalled();
   });
+
+  it("sets account and tax only on the lines that ask for it", async () => {
+    const base = draft();
+    base.lineItems.push({ lineItemID: "l-bw", description: "1 GB egress data transfer", quantity: 0,
+      unitAmount: 0.025, itemCode: "H-bwGB", accountCode: undefined, taxType: undefined, lineAmount: 0 } as never);
+    const after = JSON.parse(JSON.stringify(base));
+    after.lineItems[3] = { ...after.lineItems[3], quantity: 9943, accountCode: "200", taxType: "TAX007" };
+    getInvoice
+      .mockResolvedValueOnce({ body: { invoices: [base] } })
+      .mockResolvedValueOnce({ body: { invoices: [after] } });
+    updateInvoice.mockResolvedValue({ body: { invoices: [{}] } });
+
+    const r = await updateXeroInvoiceQuantities("inv1",
+      [{ lineItemID: "l-bw", quantity: 9943, accountCode: "200", taxType: "TAX007" }], false);
+
+    const sent = updateInvoice.mock.calls[0][2].invoices[0].lineItems;
+    expect(sent[3]).toMatchObject({ lineItemID: "l-bw", quantity: 9943, accountCode: "200", taxType: "TAX007" });
+    expect(sent[2]).toMatchObject({ lineItemID: "l-ip", accountCode: "201", discountRate: 100 });
+    expect(r.result!.changes[0]).toMatchObject({ oldAccountCode: undefined, newAccountCode: "200", newTaxType: "TAX007" });
+    expect(r.result!.verificationErrors).toEqual([]);
+  });
 });

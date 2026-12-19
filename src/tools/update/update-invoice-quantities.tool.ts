@@ -5,7 +5,7 @@ import { DeepLinkType, getDeepLink } from "../../helpers/get-deeplink.js";
 
 const UpdateInvoiceQuantitiesTool = CreateXeroTool(
   "update-invoice-quantities",
-  "Change only the QUANTITY of some line items on a DRAFT invoice. Every other line and every other \
+  "Change the QUANTITY (and, only when given, the account code and tax type) of some line items on a DRAFT invoice. Every other line and every other \
 field (exact 4-decimal unit price, discount, account, tax type, item code, tracking) is kept exactly as it is. \
 Use get-invoice-lines first to get the lineItemID of each line. \
 Run with dryRun=true first and show the user the changes; only write after they confirm. \
@@ -17,6 +17,9 @@ After writing, the invoice is read back and any field that changed unexpectedly 
         z.object({
           lineItemID: z.string().describe("LineItemID from get-invoice-lines"),
           quantity: z.number().min(0).describe("New quantity for that line"),
+          accountCode: z.string().optional().describe("Optional: account code to set on this line \
+(e.g. a template line with no account). Leave out to keep the current one."),
+          taxType: z.string().optional().describe("Optional: tax type to set on this line. Leave out to keep the current one."),
         }),
       )
       .min(1)
@@ -33,7 +36,9 @@ After writing, the invoice is read back and any field that changed unexpectedly 
     const link = !r.dryRun && inv.invoiceID ? await getDeepLink(DeepLinkType.INVOICE, inv.invoiceID) : null;
     const lines = r.changes.map(
       (c) => `- ${c.description}: ${c.oldQuantity} -> ${c.newQuantity} @ ${c.unitAmount}` +
-        `${c.discountRate ? ` (-${c.discountRate}%)` : ""} = ${c.oldLineAmount} -> ${c.newLineAmount}`,
+        `${c.discountRate ? ` (-${c.discountRate}%)` : ""} = ${c.oldLineAmount} -> ${c.newLineAmount}` +
+        (c.newAccountCode !== c.oldAccountCode ? `; account ${c.oldAccountCode ?? "none"} -> ${c.newAccountCode}` : "") +
+        (c.newTaxType !== c.oldTaxType ? `; tax ${c.oldTaxType ?? "none"} -> ${c.newTaxType}` : ""),
     );
     return {
       content: [
