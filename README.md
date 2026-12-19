@@ -179,7 +179,7 @@ payroll.timesheets
 - `update-bank-transaction`: Update an existing bank transaction
 - `update-contact`: Update an existing contact
 - `update-invoice`: Update an existing draft invoice
-- `update-invoice-quantities`: Change only the quantities of some lines on a draft invoice, keeping exact prices, discounts, accounts, tax and tracking (dry run by default, verified after writing)
+- `update-invoice-quantities`: Change quantities (and optionally account/tax) of some lines on a draft invoice and optionally append new lines, keeping every other line and field exactly as it is (dry run by default, verified after writing)
 - `update-item`: Update an existing item
 - `update-manual-journal`: Update an existing manual journal
 - `update-quote`: Update an existing draft quote

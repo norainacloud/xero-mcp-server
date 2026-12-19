@@ -106,4 +106,41 @@ describe("updateXeroInvoiceQuantities", () => {
     expect(r.result!.changes[0]).toMatchObject({ oldAccountCode: undefined, newAccountCode: "200", newTaxType: "TAX007" });
     expect(r.result!.verificationErrors).toEqual([]);
   });
+
+  it("appends new lines and keeps existing ones", async () => {
+    const after = draft({ cpu: 14 });
+    after.lineItems.push({ lineItemID: "l-new", description: "vCPU Replicated, 1yr All Upfront", quantity: 10.51,
+      unitAmount: 132, itemCode: "VCPU-R-1yrAU", accountCode: "222", taxType: "TAX007", lineAmount: 1387.32 } as never);
+    getInvoice
+      .mockResolvedValueOnce({ body: { invoices: [draft()] } })
+      .mockResolvedValueOnce({ body: { invoices: [after] } });
+    updateInvoice.mockResolvedValue({ body: { invoices: [{}] } });
+
+    const r = await updateXeroInvoiceQuantities("inv1", [{ lineItemID: "l-cpu", quantity: 14 }], false, [
+      { description: "vCPU Replicated, 1yr All Upfront", quantity: 10.51, unitAmount: 132,
+        itemCode: "VCPU-R-1yrAU", accountCode: "222", taxType: "TAX007" },
+    ]);
+
+    const sent = updateInvoice.mock.calls[0][2].invoices[0].lineItems;
+    expect(sent).toHaveLength(4);
+    expect(sent[3]).toMatchObject({ itemCode: "VCPU-R-1yrAU", quantity: 10.51, unitAmount: 132 });
+    expect(sent[3].lineItemID).toBeUndefined();
+    expect(r.result!.added[0].lineAmount).toBe(1387.32);
+    expect(r.result!.verificationErrors).toEqual([]);
+  });
+
+  it("does not flag account/tax cleared by Xero on zero-amount lines", async () => {
+    const before = draft();
+    before.lineItems.push({ lineItemID: "l-z", description: "1 GB egress data transfer", quantity: 100,
+      unitAmount: 0.025, accountCode: "200", taxType: "TAX007", lineAmount: 2.5 } as never);
+    const after = JSON.parse(JSON.stringify(before));
+    after.lineItems[3] = { ...after.lineItems[3], quantity: 0, accountCode: null, taxType: null, lineAmount: 0 };
+    getInvoice
+      .mockResolvedValueOnce({ body: { invoices: [before] } })
+      .mockResolvedValueOnce({ body: { invoices: [after] } });
+    updateInvoice.mockResolvedValue({ body: { invoices: [{}] } });
+
+    const r = await updateXeroInvoiceQuantities("inv1", [{ lineItemID: "l-z", quantity: 0 }], false);
+    expect(r.result!.verificationErrors).toEqual([]);
+  });
 });

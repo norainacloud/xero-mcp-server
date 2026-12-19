@@ -16,6 +16,17 @@ export interface QuantityChange {
   taxType?: string;
 }
 
+/** A new line appended to the invoice. unitAmount may have up to 4 decimals. */
+export interface NewLine {
+  description: string;
+  quantity: number;
+  unitAmount: number;
+  accountCode: string;
+  taxType: string;
+  itemCode?: string;
+  discountRate?: number;
+}
+
 export interface LineChange {
   lineItemID: string;
   description?: string;
@@ -35,6 +46,7 @@ export interface QuantityUpdateResult {
   invoice: Invoice;
   dryRun: boolean;
   changes: LineChange[];
+  added: (NewLine & { lineAmount: number })[];
   oldSubTotal: number;
   newSubTotal: number;
   /** Fields of untouched lines that differ after the write (should be empty). */
@@ -83,7 +95,7 @@ export function copyLine(line: LineItem, change?: QuantityChange): LineItem {
   };
 }
 
-export function planQuantityUpdate(invoice: Invoice, changes: QuantityChange[]) {
+export function planQuantityUpdate(invoice: Invoice, changes: QuantityChange[], addLines: NewLine[] = []) {
   const lines = invoice.lineItems ?? [];
   const byId = new Map(lines.map((l) => [l.lineItemID, l]));
   const seen = new Set<string>();
@@ -117,21 +129,50 @@ export function planQuantityUpdate(invoice: Invoice, changes: QuantityChange[]) 
       };
     });
 
+  for (const a of addLines) {
+    if (!a.description || !Number.isFinite(a.quantity) || a.quantity < 0 || !Number.isFinite(a.unitAmount)) {
+      throw new Error(`Invalid new line: ${JSON.stringify(a)}`);
+    }
+  }
+  const added = addLines.map((a) => ({
+    ...a,
+    lineAmount: expectedLineAmount({ unitAmount: a.unitAmount, discountRate: a.discountRate } as LineItem, a.quantity),
+  }));
+  const addedLines: LineItem[] = addLines.map((a) => ({
+    description: a.description,
+    quantity: a.quantity,
+    unitAmount: a.unitAmount,
+    itemCode: a.itemCode,
+    accountCode: a.accountCode,
+    taxType: a.taxType,
+    discountRate: a.discountRate,
+  }));
+
   const oldSubTotal = round2(lines.reduce((s, l) => s + (l.lineAmount ?? 0), 0));
   const newSubTotal = round2(
-    lines.reduce((s, l) => s + (wanted.has(l.lineItemID!) ? expectedLineAmount(l, wanted.get(l.lineItemID!)!) : (l.lineAmount ?? 0)), 0),
+    lines.reduce((s, l) => s + (wanted.has(l.lineItemID!) ? expectedLineAmount(l, wanted.get(l.lineItemID!)!) : (l.lineAmount ?? 0)), 0)
+    + added.reduce((s, a) => s + a.lineAmount, 0),
   );
-  return { newLines, lineChanges, oldSubTotal, newSubTotal };
+  return { newLines: [...newLines, ...addedLines], lineChanges, added, oldSubTotal, newSubTotal };
 }
 
 /** Compare every field we promised not to touch. */
-export function verifyAfterWrite(before: Invoice, after: Invoice, changes: QuantityChange[]): string[] {
+export function verifyAfterWrite(before: Invoice, after: Invoice, changes: QuantityChange[], addLines: NewLine[] = []): string[] {
   const errors: string[] = [];
   const wanted = new Map(changes.map((c) => [c.lineItemID, c.quantity]));
   const changeById = new Map(changes.map((c) => [c.lineItemID, c]));
   const afterById = new Map((after.lineItems ?? []).map((l) => [l.lineItemID, l]));
-  if ((after.lineItems ?? []).length !== (before.lineItems ?? []).length) {
-    errors.push(`line count changed: ${(before.lineItems ?? []).length} -> ${(after.lineItems ?? []).length}`);
+  const expectedCount = (before.lineItems ?? []).length + addLines.length;
+  if ((after.lineItems ?? []).length !== expectedCount) {
+    errors.push(`line count is ${(after.lineItems ?? []).length}, expected ${expectedCount}`);
+  }
+  const beforeIds = new Set((before.lineItems ?? []).map((l) => l.lineItemID));
+  const newOnes = (after.lineItems ?? []).filter((l) => !beforeIds.has(l.lineItemID));
+  for (const a of addLines) {
+    const i = newOnes.findIndex((l) => l.description === a.description && l.quantity === a.quantity
+      && l.unitAmount === a.unitAmount && (l.itemCode ?? undefined) === (a.itemCode ?? undefined));
+    if (i < 0) errors.push(`new line "${a.description}" not found as sent`);
+    else newOnes.splice(i, 1);
   }
   for (const b of before.lineItems ?? []) {
     const a = afterById.get(b.lineItemID);
@@ -141,7 +182,10 @@ export function verifyAfterWrite(before: Invoice, after: Invoice, changes: Quant
     const expected: Partial<LineItem> = { ...b };
     if (c?.accountCode !== undefined) expected.accountCode = c.accountCode;
     if (c?.taxType !== undefined) expected.taxType = c.taxType;
+    const zeroLine = (a.lineAmount ?? 0) === 0;
     for (const f of fields) {
+      // Xero drops account and tax type from lines whose amount is 0; not an error.
+      if (zeroLine && (f === "accountCode" || f === "taxType") && (a[f] ?? null) === null) continue;
       if ((a[f] ?? null) !== (expected[f] ?? null)) {
         errors.push(`line "${b.description}": ${String(f)} expected ${expected[f]}, got ${a[f]}`);
       }
@@ -161,6 +205,7 @@ export async function updateXeroInvoiceQuantities(
   invoiceId: string,
   changes: QuantityChange[],
   dryRun: boolean,
+  addLines: NewLine[] = [],
 ): Promise<XeroClientResponse<QuantityUpdateResult>> {
   try {
     const before = await getInvoiceExact(invoiceId);
@@ -169,10 +214,11 @@ export async function updateXeroInvoiceQuantities(
       return { result: null, isError: true, error: `Invoice ${before.invoiceNumber} is ${before.status}, not DRAFT` };
     }
 
-    const plan = planQuantityUpdate(before, changes);
+    if (changes.length === 0 && addLines.length === 0) throw new Error("Nothing to change: give changes and/or addLines");
+    const plan = planQuantityUpdate(before, changes, addLines);
     if (dryRun) {
       return {
-        result: { invoice: before, dryRun: true, changes: plan.lineChanges, oldSubTotal: plan.oldSubTotal,
+        result: { invoice: before, dryRun: true, changes: plan.lineChanges, added: plan.added, oldSubTotal: plan.oldSubTotal,
                   newSubTotal: plan.newSubTotal, verificationErrors: [] },
         isError: false, error: null,
       };
@@ -190,8 +236,9 @@ export async function updateXeroInvoiceQuantities(
     const after = await getInvoiceExact(invoiceId);
     if (!after) throw new Error("Invoice could not be read back after the update");
     return {
-      result: { invoice: after, dryRun: false, changes: plan.lineChanges, oldSubTotal: plan.oldSubTotal,
-                newSubTotal: after.subTotal ?? plan.newSubTotal, verificationErrors: verifyAfterWrite(before, after, changes) },
+      result: { invoice: after, dryRun: false, changes: plan.lineChanges, added: plan.added, oldSubTotal: plan.oldSubTotal,
+                newSubTotal: after.subTotal ?? plan.newSubTotal,
+                verificationErrors: verifyAfterWrite(before, after, changes, addLines) },
       isError: false, error: null,
     };
   } catch (error) {
