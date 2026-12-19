@@ -10,6 +10,10 @@ const UNIT_DP = 4;
 export interface QuantityChange {
   lineItemID: string;
   quantity: number;
+  /** Optional: set the account on this line (e.g. a template line that had none). */
+  accountCode?: string;
+  /** Optional: set the tax type on this line. */
+  taxType?: string;
 }
 
 export interface LineChange {
@@ -21,6 +25,10 @@ export interface LineChange {
   newQuantity: number;
   oldLineAmount?: number;
   newLineAmount: number;
+  oldAccountCode?: string;
+  newAccountCode?: string;
+  oldTaxType?: string;
+  newTaxType?: string;
 }
 
 export interface QuantityUpdateResult {
@@ -60,15 +68,15 @@ export function expectedLineAmount(line: LineItem, quantity: number): number {
  * Copy an existing line exactly, changing only the quantity. Every field that
  * Xero would otherwise reset when omitted is sent back as it was.
  */
-export function copyLine(line: LineItem, quantity?: number): LineItem {
+export function copyLine(line: LineItem, change?: QuantityChange): LineItem {
   return {
     lineItemID: line.lineItemID,
     description: line.description,
-    quantity: quantity ?? line.quantity,
+    quantity: change?.quantity ?? line.quantity,
     unitAmount: line.unitAmount,
     itemCode: line.itemCode,
-    accountCode: line.accountCode,
-    taxType: line.taxType,
+    accountCode: change?.accountCode ?? line.accountCode,
+    taxType: change?.taxType ?? line.taxType,
     discountRate: line.discountRate,
     discountAmount: line.discountAmount,
     tracking: line.tracking,
@@ -86,8 +94,9 @@ export function planQuantityUpdate(invoice: Invoice, changes: QuantityChange[]) 
     seen.add(c.lineItemID);
   }
   const wanted = new Map(changes.map((c) => [c.lineItemID, c.quantity]));
+  const changeById = new Map(changes.map((c) => [c.lineItemID, c]));
 
-  const newLines = lines.map((l) => copyLine(l, wanted.get(l.lineItemID!)));
+  const newLines = lines.map((l) => copyLine(l, changeById.get(l.lineItemID!)));
   const lineChanges: LineChange[] = lines
     .filter((l) => wanted.has(l.lineItemID!))
     .map((l) => {
@@ -101,6 +110,10 @@ export function planQuantityUpdate(invoice: Invoice, changes: QuantityChange[]) 
         newQuantity: q,
         oldLineAmount: l.lineAmount,
         newLineAmount: expectedLineAmount(l, q),
+        oldAccountCode: l.accountCode,
+        newAccountCode: changeById.get(l.lineItemID!)!.accountCode ?? l.accountCode,
+        oldTaxType: l.taxType,
+        newTaxType: changeById.get(l.lineItemID!)!.taxType ?? l.taxType,
       };
     });
 
@@ -115,6 +128,7 @@ export function planQuantityUpdate(invoice: Invoice, changes: QuantityChange[]) 
 export function verifyAfterWrite(before: Invoice, after: Invoice, changes: QuantityChange[]): string[] {
   const errors: string[] = [];
   const wanted = new Map(changes.map((c) => [c.lineItemID, c.quantity]));
+  const changeById = new Map(changes.map((c) => [c.lineItemID, c]));
   const afterById = new Map((after.lineItems ?? []).map((l) => [l.lineItemID, l]));
   if ((after.lineItems ?? []).length !== (before.lineItems ?? []).length) {
     errors.push(`line count changed: ${(before.lineItems ?? []).length} -> ${(after.lineItems ?? []).length}`);
@@ -123,8 +137,14 @@ export function verifyAfterWrite(before: Invoice, after: Invoice, changes: Quant
     const a = afterById.get(b.lineItemID);
     if (!a) { errors.push(`line ${b.lineItemID} (${b.description}) is missing`); continue; }
     const fields: (keyof LineItem)[] = ["description", "unitAmount", "accountCode", "taxType", "itemCode", "discountRate", "discountAmount"];
+    const c = changeById.get(b.lineItemID!);
+    const expected: Partial<LineItem> = { ...b };
+    if (c?.accountCode !== undefined) expected.accountCode = c.accountCode;
+    if (c?.taxType !== undefined) expected.taxType = c.taxType;
     for (const f of fields) {
-      if ((a[f] ?? null) !== (b[f] ?? null)) errors.push(`line "${b.description}": ${String(f)} ${b[f]} -> ${a[f]}`);
+      if ((a[f] ?? null) !== (expected[f] ?? null)) {
+        errors.push(`line "${b.description}": ${String(f)} expected ${expected[f]}, got ${a[f]}`);
+      }
     }
     const q = wanted.has(b.lineItemID!) ? wanted.get(b.lineItemID!) : b.quantity;
     if (a.quantity !== q) errors.push(`line "${b.description}": quantity is ${a.quantity}, expected ${q}`);
