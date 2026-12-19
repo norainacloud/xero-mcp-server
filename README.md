@@ -179,6 +179,7 @@ payroll.timesheets
 - `update-bank-transaction`: Update an existing bank transaction
 - `update-contact`: Update an existing contact
 - `update-invoice`: Update an existing draft invoice
+- `update-invoice-quantities`: Change only the quantities of some lines on a draft invoice, keeping exact prices, discounts, accounts, tax and tracking (dry run by default, verified after writing)
 - `update-item`: Update an existing item
 - `update-manual-journal`: Update an existing manual journal
 - `update-quote`: Update an existing draft quote
@@ -192,6 +193,7 @@ payroll.timesheets
 - `delete-payroll-timesheet`: Delete an existing Payroll Timesheet
 - `get-payroll-timesheet`: Retrieve an existing Payroll Timesheet
 - `get-contact`: Retrieve a single contact with its full settings
+- `get-invoice-lines`: Retrieve one invoice with line IDs and exact 4-decimal unit prices
 
 For detailed API documentation, please refer to the [MCP Protocol Specification](https://modelcontextprotocol.io/).
 
