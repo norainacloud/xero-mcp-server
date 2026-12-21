@@ -1,6 +1,6 @@
 {
   "name": "@noraina/xero-mcp-server",
-  "version": "0.0.16-noraina.6",
+  "version": "0.0.18-noraina.1",
   "description": "Xero MCP server (fork with refresh-token auth mode)",
   "license": "MIT",
   "main": "dist/index.js",
@@ -30,7 +30,7 @@
     "@modelcontextprotocol/sdk": "^1.23.4",
     "dotenv": "^16.4.7",
     "openid-client": "^6.8.1",
-    "xero-node": "^13.3.0",
+    "xero-node": "^20.0.0",
     "zod": "3.25"
   },
   "devDependencies": {

@@ -229,7 +229,8 @@ export async function updateXeroInvoiceQuantities(
       invoiceId,
       { invoices: [{ lineItems: plan.newLines }] },
       UNIT_DP,
-      undefined,
+      undefined, // idempotencyKey
+      undefined, // allowBackorders
       getClientHeaders(),
     );
 
