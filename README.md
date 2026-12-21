@@ -194,6 +194,7 @@ payroll.timesheets
 - `get-payroll-timesheet`: Retrieve an existing Payroll Timesheet
 - `get-contact`: Retrieve a single contact with its full settings
 - `get-invoice-lines`: Retrieve one invoice with line IDs and exact 4-decimal unit prices
+- `get-quote-lines`: Retrieve one quote (by ID or number) with its line items
 
 For detailed API documentation, please refer to the [MCP Protocol Specification](https://modelcontextprotocol.io/).
 
