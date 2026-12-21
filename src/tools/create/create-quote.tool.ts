@@ -9,6 +9,8 @@ const lineItemSchema = z.object({
   unitAmount: z.number(),
   accountCode: z.string(),
   taxType: z.string(),
+  itemCode: z.string().optional().describe("Item code from the list-items tool (e.g. VCPU-R-1yrAU). \
+    The description, unit amount, account and tax type given here still apply; the item only links the line to the catalogue."),
 });
 
 const CreateQuoteTool = CreateXeroTool(
@@ -25,6 +27,7 @@ const CreateQuoteTool = CreateXeroTool(
     terms: z.string().optional(),
     title: z.string().optional(),
     summary: z.string().optional(),
+    expiryDate: z.string().optional().describe("Expiry date, YYYY-MM-DD. Defaults to 7 days from today."),
   },
   async ({
     contactId,
@@ -34,6 +37,7 @@ const CreateQuoteTool = CreateXeroTool(
     terms,
     title,
     summary,
+    expiryDate,
   }) => {
     const result = await createXeroQuote(
       contactId,
@@ -43,6 +47,7 @@ const CreateQuoteTool = CreateXeroTool(
       terms,
       title,
       summary,
+      expiryDate,
     );
     if (result.isError) {
       return {

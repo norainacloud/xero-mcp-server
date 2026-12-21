@@ -9,6 +9,8 @@ const lineItemSchema = z.object({
   unitAmount: z.number(),
   accountCode: z.string(),
   taxType: z.string(),
+  itemCode: z.string().optional().describe("Item code from the list-items tool (e.g. VCPU-R-1yrAU). \
+    The description, unit amount, account and tax type given here still apply; the item only links the line to the catalogue."),
 });
 
 const UpdateQuoteTool = CreateXeroTool(

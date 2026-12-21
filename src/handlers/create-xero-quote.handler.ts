@@ -10,6 +10,7 @@ interface QuoteLineItem {
   unitAmount: number;
   accountCode: string;
   taxType: string;
+  itemCode?: string;
 }
 
 async function createQuote(
@@ -20,6 +21,7 @@ async function createQuote(
   lineItems: QuoteLineItem[],
   title: string | undefined,
   summary: string | undefined,
+  expiryDate: string | undefined,
 ): Promise<Quote | undefined> {
   await xeroClient.authenticate();
 
@@ -32,9 +34,11 @@ async function createQuote(
     },
     date: new Date().toISOString().split("T")[0], // Today's date
     lineItems: lineItems,
-    expiryDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .split("T")[0], // 7 days from now
+    expiryDate:
+      expiryDate ??
+      new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .split("T")[0], // 7 days from now unless given
     status: QuoteStatusCodes.DRAFT,
     title: title,
     summary: summary,
@@ -64,6 +68,7 @@ export async function createXeroQuote(
   terms?: string,
   title?: string,
   summary?: string,
+  expiryDate?: string,
 ): Promise<XeroClientResponse<Quote>> {
   try {
     const createdQuote = await createQuote(
@@ -74,6 +79,7 @@ export async function createXeroQuote(
       lineItems,
       title,
       summary,
+      expiryDate,
     );
 
     if (!createdQuote) {

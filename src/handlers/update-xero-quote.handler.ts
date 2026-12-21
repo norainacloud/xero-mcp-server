@@ -10,6 +10,7 @@ interface QuoteLineItem {
   unitAmount: number;
   accountCode: string;
   taxType: string;
+  itemCode?: string;
 }
 
 async function getQuote(quoteId: string): Promise<Quote | undefined> {
