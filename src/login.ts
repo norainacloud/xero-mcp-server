@@ -32,6 +32,7 @@ const DEFAULT_SCOPES = [
   "accounting.contacts",
   "accounting.settings",
   "accounting.invoices",
+  "accounting.attachments",
   "accounting.payments",
   "accounting.banktransactions",
   "accounting.manualjournals",
