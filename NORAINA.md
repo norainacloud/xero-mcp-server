@@ -61,7 +61,23 @@ uses a standard OAuth2 app and refreshes the access token automatically.
 | `XERO_REFRESH_TOKEN` | Optional bootstrap instead of `login.js` (e.g. from xoauth). Used only when the token file does not exist yet |
 | `XERO_TENANT_ID` | Pick the organisation when the token has several |
 | `XERO_SCOPES` | Login scopes override |
+| `XERO_ATTACHMENTS_DIR` | Folder that `add-attachment` may read files from (`filePath`). Unset: only `content` works |
 | `NODE_EXTRA_CA_CERTS` | CA bundle when TLS inspection (e.g. Cloudflare Gateway) sits in the path |
+
+## Attachments
+
+`add-attachment` puts a file on an invoice, bill, credit note or bank
+transaction; `list-attachments` shows what is there.
+
+- They need the `accounting.attachments` scope. A login made before
+  `0.0.18-noraina.3` does not have it: run `node dist/login.js` once more. If
+  `XERO_SCOPES` is set, add the scope there first.
+- `content` takes the file as base64, in parts of up to 48,000 bytes, with the
+  SHA-256 of the whole file. Parts wait in memory for up to 30 minutes, and
+  nothing is sent to Xero unless the hash matches.
+- `filePath` reads only inside `XERO_ATTACHMENTS_DIR`. Do not point it at a
+  folder that holds secrets, such as `~/.xero-mcp`.
+- An attachment with the same name is never overwritten.
 
 ## Notes
 

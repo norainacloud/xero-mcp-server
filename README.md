@@ -139,6 +139,8 @@ payroll.timesheets
 
 ### Available MCP Commands
 
+- `add-attachment`: Attach a file to an invoice, bill, credit note or bank transaction
+- `list-attachments`: List the files attached to a record
 - `list-accounts`: Retrieve a list of accounts
 - `list-contacts`: Retrieve a list of contacts from Xero
 - `list-credit-notes`: Retrieve a list of credit notes
